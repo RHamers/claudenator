@@ -95,7 +95,7 @@ func TestRowsForShowsRunningIndicatorOnlyForRunningSessions(t *testing.T) {
 		{ID: "a", Dir: "/dir-a", Running: true},
 		{ID: "b", Dir: "/dir-b", Running: false},
 	}
-	rows := rowsFor(sessions)
+	rows := rowsFor(sessions, nil)
 	if rows[0][0] == "" {
 		t.Fatalf("expected running session to have a non-empty indicator, got row %+v", rows[0])
 	}
@@ -109,12 +109,41 @@ func TestRowsForPrefersNameOverFirstMessageWhenSet(t *testing.T) {
 		{ID: "a", Dir: "/dir-a", FirstMessage: "please refactor this function", Name: "auth-refactor"},
 		{ID: "b", Dir: "/dir-b", FirstMessage: "short prompt"},
 	}
-	rows := rowsFor(sessions)
-	if rows[0][4] != "auth-refactor" {
-		t.Fatalf("expected named session to show its name, got %q", rows[0][4])
+	rows := rowsFor(sessions, nil)
+	if rows[0][5] != "auth-refactor" {
+		t.Fatalf("expected named session to show its name, got %q", rows[0][5])
 	}
-	if rows[1][4] != "short prompt" {
-		t.Fatalf("expected unnamed session to fall back to first message, got %q", rows[1][4])
+	if rows[1][5] != "short prompt" {
+		t.Fatalf("expected unnamed session to fall back to first message, got %q", rows[1][5])
+	}
+}
+
+func TestRowsForShowsMatchBadge(t *testing.T) {
+	sessions := []session.Session{{ID: "a", Dir: "/dir-a"}, {ID: "b", Dir: "/dir-b"}}
+	kinds := map[string]matchKind{"a": matchName}
+	rows := rowsFor(sessions, kinds)
+	if rows[0][1] != "name" || rows[1][1] != "" {
+		t.Fatalf("unexpected badges: %q / %q", rows[0][1], rows[1][1])
+	}
+}
+
+func TestFilterTierOrderSurvivesSortColumn(t *testing.T) {
+	now := time.Now()
+	sessions := []session.Session{
+		{ID: "fuzzy", Dir: "/aaa-fuzzy", LastMessage: "MM /other/apps", LastActive: now},
+		{ID: "name", Dir: "/zzz-name", Name: "MMOA", LastActive: now.Add(-3 * time.Hour)},
+		{ID: "text", Dir: "/mmm-text", LastMessage: "MMOA notes", LastActive: now.Add(-2 * time.Hour)},
+	}
+	m := New(sessions, nil, trash.Store{}, func(string) (int, bool) { return 0, false }, "/tmp")
+	m = pressRune(m, '/')
+	m = pressRunes(m, "MMOA")
+	if m.visible[0].ID != "name" {
+		t.Fatalf("expected name match first, got %s", m.visible[0].ID)
+	}
+	m = pressKey(m, tea.KeyEnter)
+	m = pressRune(m, 's') // Dir ascending; tier must still win
+	if m.visible[0].ID != "name" {
+		t.Fatalf("expected name match to remain first after sort, got %s", m.visible[0].ID)
 	}
 }
 
@@ -136,12 +165,12 @@ func TestRowsForShowsFirstMessageSummaryTruncated(t *testing.T) {
 		{ID: "a", Dir: "/dir-a", FirstMessage: "please refactor this very long function so it reads cleanly end to end"},
 		{ID: "b", Dir: "/dir-b", FirstMessage: "short prompt"},
 	}
-	rows := rowsFor(sessions)
-	if got := rows[0][4]; len([]rune(got)) != 40 || got[len(got)-3:] != "…" {
+	rows := rowsFor(sessions, nil)
+	if got := rows[0][5]; len([]rune(got)) != 40 || got[len(got)-3:] != "…" {
 		t.Fatalf("expected long first message truncated to 40 runes with ellipsis, got %q (len %d)", got, len([]rune(got)))
 	}
-	if rows[1][4] != "short prompt" {
-		t.Fatalf("expected short first message unchanged, got %q", rows[1][4])
+	if rows[1][5] != "short prompt" {
+		t.Fatalf("expected short first message unchanged, got %q", rows[1][5])
 	}
 }
 
