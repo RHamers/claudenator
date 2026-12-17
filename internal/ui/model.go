@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"sort"
 
 	"github.com/charmbracelet/bubbles/table"
 	"github.com/charmbracelet/bubbles/textinput"
@@ -32,6 +33,7 @@ const (
 type Model struct {
 	all           []session.Session
 	visible       []session.Session
+	matchKinds    map[string]matchKind
 	table         table.Model
 	sortCol       SortColumn
 	pendingG      bool
@@ -59,6 +61,7 @@ type Model struct {
 func columns() []table.Column {
 	return []table.Column{
 		{Title: "", Width: 2},
+		{Title: "Match", Width: 7},
 		{Title: "Dir", Width: 40},
 		{Title: "Branch", Width: 16},
 		{Title: "Last edited", Width: 16},
@@ -66,7 +69,7 @@ func columns() []table.Column {
 	}
 }
 
-func rowsFor(sessions []session.Session) []table.Row {
+func rowsFor(sessions []session.Session, kinds map[string]matchKind) []table.Row {
 	rows := make([]table.Row, len(sessions))
 	for i, s := range sessions {
 		running := ""
@@ -77,7 +80,7 @@ func rowsFor(sessions []session.Session) []table.Row {
 		if s.Name != "" {
 			label = s.Name
 		}
-		rows[i] = table.Row{running, s.Dir, s.Branch, humanize(s.LastActive), summarize(label, 40)}
+		rows[i] = table.Row{running, kinds[s.ID].label(), s.Dir, s.Branch, humanize(s.LastActive), summarize(label, 40)}
 	}
 	return rows
 }
@@ -85,6 +88,7 @@ func rowsFor(sessions []session.Session) []table.Row {
 func New(sessions []session.Session, providers map[string]session.Provider, trashStore trash.Store, findRunning func(string) (int, bool), launchDir string) Model {
 	m := Model{
 		all:         append([]session.Session(nil), sessions...),
+		matchKinds:  nil,
 		sortCol:     SortByLastActive,
 		providers:   providers,
 		trashStore:  trashStore,
@@ -95,7 +99,7 @@ func New(sessions []session.Session, providers map[string]session.Provider, tras
 	sortSessions(m.visible, m.sortCol)
 	m.table = table.New(
 		table.WithColumns(columns()),
-		table.WithRows(rowsFor(m.visible)),
+		table.WithRows(rowsFor(m.visible, m.matchKinds)),
 		table.WithFocused(true),
 	)
 	m.filterInput = textinput.New()
@@ -135,9 +139,14 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) refreshVisible() {
-	m.visible = applyFilter(m.all, m.filterInput.Value())
-	sortSessions(m.visible, m.sortCol)
-	m.table.SetRows(rowsFor(m.visible))
+	visible, kinds := applyFilter(m.all, m.filterInput.Value())
+	sortSessions(visible, m.sortCol)
+	sort.SliceStable(visible, func(i, j int) bool {
+		return kinds[visible[i].ID] < kinds[visible[j].ID]
+	})
+	m.visible = visible
+	m.matchKinds = kinds
+	m.table.SetRows(rowsFor(m.visible, m.matchKinds))
 	// table.SetRows only clamps the cursor downward when it overshoots the
 	// new row count; it never pulls a cursor that's gone negative (e.g.
 	// after the list emptied out) back up once rows reappear. Re-clamp
@@ -214,7 +223,10 @@ func (m Model) updateNormalMode(keyMsg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	case "s":
 		m.sortCol = m.sortCol.Next()
 		sortSessions(m.visible, m.sortCol)
-		m.table.SetRows(rowsFor(m.visible))
+		sort.SliceStable(m.visible, func(i, j int) bool {
+			return m.matchKinds[m.visible[i].ID] < m.matchKinds[m.visible[j].ID]
+		})
+		m.table.SetRows(rowsFor(m.visible, m.matchKinds))
 		m.refreshPreview()
 	case "/", "f":
 		m.mode = modeFilter
