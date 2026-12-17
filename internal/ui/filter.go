@@ -12,7 +12,7 @@ func applyFilter(all []session.Session, query string) []session.Session {
 	}
 	sources := make([]string, len(all))
 	for i, s := range all {
-		sources[i] = s.Dir + " " + s.Branch + " " + s.LastMessage
+		sources[i] = s.Dir + " " + s.Branch + " " + s.Name + " " + s.FirstMessage + " " + s.LastMessage
 	}
 	matches := fuzzy.Find(query, sources)
 	result := make([]session.Session, len(matches))

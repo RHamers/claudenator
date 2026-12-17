@@ -40,6 +40,28 @@ func TestApplyFilterEmptyQueryReturnsAll(t *testing.T) {
 	}
 }
 
+func TestApplyFilterMatchesName(t *testing.T) {
+	all := []session.Session{
+		{ID: "a", Dir: "/x", Name: "Fix the widget"},
+		{ID: "b", Dir: "/y", Name: "Something else"},
+	}
+	result := applyFilter(all, "widget")
+	if len(result) != 1 || result[0].ID != "a" {
+		t.Fatalf("expected only session a, got %+v", result)
+	}
+}
+
+func TestApplyFilterMatchesFirstMessage(t *testing.T) {
+	all := []session.Session{
+		{ID: "a", Dir: "/x", FirstMessage: "help me refactor auth"},
+		{ID: "b", Dir: "/y", FirstMessage: "unrelated"},
+	}
+	result := applyFilter(all, "refactor")
+	if len(result) != 1 || result[0].ID != "a" {
+		t.Fatalf("expected only session a, got %+v", result)
+	}
+}
+
 func TestSlashEntersFilterModeAndNarrowsLive(t *testing.T) {
 	m := newTestModel() // sessions a(/z-dir) and b(/a-dir), from Task 5's helper
 	m = pressRune(m, '/')
