@@ -135,7 +135,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 }
 
 func (m *Model) refreshVisible() {
-	m.visible = applyFilter(m.all, m.filterInput.Value())
+	m.visible, _ = applyFilter(m.all, m.filterInput.Value())
 	sortSessions(m.visible, m.sortCol)
 	m.table.SetRows(rowsFor(m.visible))
 	// table.SetRows only clamps the cursor downward when it overshoots the

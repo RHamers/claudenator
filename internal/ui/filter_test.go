@@ -26,7 +26,7 @@ func TestApplyFilterNarrowsToMatches(t *testing.T) {
 		{ID: "a", Dir: "/home/user/claudenator", Branch: "main"},
 		{ID: "b", Dir: "/home/user/other-project", Branch: "main"},
 	}
-	result := applyFilter(all, "claudenator")
+	result, _ := applyFilter(all, "claudenator")
 	if len(result) != 1 || result[0].ID != "a" {
 		t.Fatalf("expected only session a, got %+v", result)
 	}
@@ -34,9 +34,12 @@ func TestApplyFilterNarrowsToMatches(t *testing.T) {
 
 func TestApplyFilterEmptyQueryReturnsAll(t *testing.T) {
 	all := []session.Session{{ID: "a"}, {ID: "b"}}
-	result := applyFilter(all, "")
+	result, kinds := applyFilter(all, "")
 	if len(result) != 2 {
 		t.Fatalf("expected 2 sessions, got %d", len(result))
+	}
+	if kinds != nil {
+		t.Fatalf("expected nil kinds for empty query, got %+v", kinds)
 	}
 }
 
@@ -45,7 +48,7 @@ func TestApplyFilterMatchesName(t *testing.T) {
 		{ID: "a", Dir: "/x", Name: "Fix the widget"},
 		{ID: "b", Dir: "/y", Name: "Something else"},
 	}
-	result := applyFilter(all, "widget")
+	result, _ := applyFilter(all, "widget")
 	if len(result) != 1 || result[0].ID != "a" {
 		t.Fatalf("expected only session a, got %+v", result)
 	}
@@ -56,9 +59,36 @@ func TestApplyFilterMatchesFirstMessage(t *testing.T) {
 		{ID: "a", Dir: "/x", FirstMessage: "help me refactor auth"},
 		{ID: "b", Dir: "/y", FirstMessage: "unrelated"},
 	}
-	result := applyFilter(all, "refactor")
+	result, _ := applyFilter(all, "refactor")
 	if len(result) != 1 || result[0].ID != "a" {
 		t.Fatalf("expected only session a, got %+v", result)
+	}
+}
+
+func TestApplyFilterAssignsTiersInPriorityOrder(t *testing.T) {
+	all := []session.Session{
+		{ID: "name", Dir: "/z", Name: "MMOA"},
+		{ID: "text", Dir: "/a", LastMessage: "MMOA notes"},
+		{ID: "path", Dir: "/mmoa-project"},
+		{ID: "fuzzy", Dir: "/tmp/MM/other/apps"},
+	}
+	_, kinds := applyFilter(all, "mmoa")
+	want := map[string]matchKind{
+		"name": matchName, "text": matchText,
+		"path": matchPath, "fuzzy": matchFuzzy,
+	}
+	for id, k := range want {
+		if kinds[id] != k {
+			t.Fatalf("%s: expected tier %v, got %v", id, k, kinds[id])
+		}
+	}
+}
+
+func TestApplyFilterRetainsFuzzyOnlyMatch(t *testing.T) {
+	all := []session.Session{{ID: "fuzzy", Dir: "/tmp/MM/other/apps"}}
+	result, kinds := applyFilter(all, "MMOA")
+	if len(result) != 1 || result[0].ID != "fuzzy" || kinds["fuzzy"] != matchFuzzy {
+		t.Fatalf("expected fuzzy-only match retained, got %+v / %+v", result, kinds)
 	}
 }
 
